@@ -10,13 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductReviews } from "@/components/product-reviews";
 import { getProductBySlug } from "@/lib/marketplace.functions";
-import { startOrderCheckout, confirmOrderPayment } from "@/lib/orders.functions";
+import { startOrderCheckout, confirmOrderPayment, getDeliveryQuote } from "@/lib/orders.functions";
 import {
   COMMISSION_RATE,
   ECO_LABELS,
   ESCROW_DAYS,
   commissionBreakdown,
-  deliveryFee,
   formatRands,
 } from "@/lib/eco";
 
@@ -44,10 +43,20 @@ function ProductPage() {
   const router = useRouter();
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [quoteBusy, setQuoteBusy] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
+  const [deliveryAddress, setDeliveryAddress] = useState({
+    streetAddress: "",
+    suburb: "",
+    city: "",
+    postalCode: "",
+    province: "",
+  });
+  const [delivery, setDelivery] = useState<Awaited<ReturnType<typeof getDeliveryQuote>> | null>(null);
 
   const checkout = useServerFn(startOrderCheckout);
   const confirm = useServerFn(confirmOrderPayment);
+  const fetchDeliveryQuote = useServerFn(getDeliveryQuote);
 
   const { data, isLoading } = useQuery({
     queryKey: ["product", slug],
@@ -82,20 +91,27 @@ function ProductPage() {
   const hasSize = Boolean(
     product?.weight_kg && product?.length_cm && product?.width_cm && product?.height_cm,
   );
-  const delivery =
-    product && hasSize
-      ? deliveryFee(
-          {
-            weightKg: Number(product.weight_kg),
-            lengthCm: Number(product.length_cm),
-            widthCm: Number(product.width_cm),
-            heightCm: Number(product.height_cm),
-          },
-          quantity,
-        )
-      : null;
+
+  async function getQuote() {
+    setQuoteBusy(true);
+    try {
+      const result = await fetchDeliveryQuote({
+        data: { productSlug: slug, quantity, deliveryAddress },
+      });
+      setDelivery(result);
+    } catch (error) {
+      setDelivery(null);
+      toast.error(error instanceof Error ? error.message : "Could not get a Courier Guy price.");
+    } finally {
+      setQuoteBusy(false);
+    }
+  }
 
   async function buyNow() {
+    if (!delivery) {
+      toast.error("Get a live Courier Guy price before paying.");
+      return;
+    }
     setBusy(true);
     try {
       const result = await checkout({
@@ -103,8 +119,19 @@ function ProductPage() {
           productSlug: slug,
           quantity,
           returnUrl: window.location.origin + `/product/${slug}`,
+          deliveryAddress,
+          expectedDeliveryCents: delivery.deliveryCents,
         },
       });
+      if (result.quoteChanged) {
+        setDelivery({
+          deliveryCents: result.deliveryCents,
+          serviceName: result.serviceName,
+          quoteReference: result.quoteReference,
+        });
+        toast.error("The courier price changed. Review the new price, then press pay again.");
+        return;
+      }
       if (result.gatewayConfigured && result.authorizationUrl) {
         window.location.href = result.authorizationUrl;
         return;
@@ -207,18 +234,46 @@ function ProductPage() {
                 <span className="text-sm text-muted-foreground">{product.stock} in stock</span>
               </div>
 
+              <section className="space-y-3 border-t border-border pt-5">
+                <h2 className="font-medium">Delivery address</h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm sm:col-span-2">
+                    <span className="font-medium">Street address</span>
+                    <input required autoComplete="street-address" value={deliveryAddress.streetAddress} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, streetAddress: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium">Suburb</span>
+                    <input required autoComplete="address-level3" value={deliveryAddress.suburb} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, suburb: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium">City</span>
+                    <input required autoComplete="address-level2" value={deliveryAddress.city} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, city: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium">Province</span>
+                    <select required autoComplete="address-level1" value={deliveryAddress.province} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, province: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2">
+                      <option value="">Select province</option>
+                      {PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium">Postal code</span>
+                    <input required autoComplete="postal-code" value={deliveryAddress.postalCode} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, postalCode: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                  </label>
+                </div>
+                <Button onClick={getQuote} disabled={quoteBusy || !hasSize} variant="outline">
+                  {quoteBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {quoteBusy ? "Getting price…" : delivery ? "Refresh courier price" : "Get courier price"}
+                </Button>
+              </section>
+
               <div className="rounded-2xl border border-border bg-card p-4 text-sm">
                 <div className="flex justify-between"><span>Items</span><span>{formatRands(product.price_cents * quantity)}</span></div>
                 <div className="flex justify-between">
-                  <span>Delivery (The Courier Guy)</span>
+                  <span>{delivery?.serviceName ?? "Delivery (The Courier Guy)"}</span>
                   <span>{delivery ? formatRands(delivery.deliveryCents) : "Not available"}</span>
                 </div>
-                {delivery ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Charged on {delivery.chargeableKg} kg — the bigger of the parcel's real weight and its size.
-                    Parcel: {Number(product.length_cm)} × {Number(product.width_cm)} × {Number(product.height_cm)} cm, {Number(product.weight_kg)} kg each.
-                  </p>
-                ) : null}
+                {!delivery && hasSize ? <p className="mt-1 text-xs text-muted-foreground">Enter your delivery address and request a live price.</p> : null}
               </div>
 
               <Button onClick={buyNow} disabled={busy || product.stock < 1 || !delivery} size="lg">
@@ -227,7 +282,9 @@ function ProductPage() {
                   ? "Sold out"
                   : !delivery
                     ? "Delivery size missing"
-                    : `Pay ${formatRands(product.price_cents * quantity + delivery.deliveryCents)}`}
+                    : delivery
+                      ? `Pay ${formatRands(product.price_cents * quantity + delivery.deliveryCents)}`
+                      : "Get delivery price first"}
               </Button>
 
               {split ? (

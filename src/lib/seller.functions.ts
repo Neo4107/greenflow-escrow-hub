@@ -43,6 +43,7 @@ export const getMyAccount = createServerFn({ method: "GET" })
     if (!store) {
       return {
         store: null,
+        pickupAddress: null,
         products: [],
         payments: [],
         certificates: [],
@@ -65,7 +66,13 @@ export const getMyAccount = createServerFn({ method: "GET" })
       .maybeSingle();
     const currentStore = freshStore ?? store;
 
-    const [{ data: products }, { data: payments }, { data: certificates }, { data: ledger }] =
+    const [
+      { data: products },
+      { data: payments },
+      { data: certificates },
+      { data: ledger },
+      { data: pickupAddress },
+    ] =
       await Promise.all([
         supabase
           .from("products")
@@ -89,6 +96,11 @@ export const getMyAccount = createServerFn({ method: "GET" })
           .eq("seller_id", store.id)
           .order("created_at", { ascending: false })
           .limit(24),
+        supabase
+          .from("seller_pickup_addresses")
+          .select("street_address, suburb, city, postal_code, province")
+          .eq("seller_id", store.id)
+          .maybeSingle(),
       ]);
 
     const { FEE_NOTICE_DAYS } = await import("./eco");
@@ -98,6 +110,7 @@ export const getMyAccount = createServerFn({ method: "GET" })
 
     return {
       store: currentStore,
+      pickupAddress: pickupAddress ?? null,
       products: products ?? [],
       payments: payments ?? [],
       certificates: certificates ?? [],
@@ -109,6 +122,38 @@ export const getMyAccount = createServerFn({ method: "GET" })
         (daysListed >= FEE_NOTICE_DAYS || Boolean(currentStore.fee_notice_90d_sent_at)),
       isAdmin: (roles ?? []).some((r) => r.role === "admin"),
     };
+  });
+
+const pickupAddressSchema = z.object({
+  streetAddress: z.string().trim().min(3).max(200),
+  suburb: z.string().trim().min(2).max(100),
+  city: z.string().trim().min(2).max(100),
+  postalCode: z.string().trim().min(3).max(12),
+  province: z.string().trim().min(2).max(40),
+});
+
+export const savePickupAddress = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => pickupAddressSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: store } = await supabase
+      .from("sellers")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!store) throw new Error("Create your store before adding pickup details.");
+
+    const { error } = await supabase.from("seller_pickup_addresses").upsert({
+      seller_id: store.id,
+      street_address: data.streetAddress,
+      suburb: data.suburb,
+      city: data.city,
+      postal_code: data.postalCode,
+      province: data.province,
+    });
+    if (error) throw new Error("Could not save pickup details.");
+    return { ok: true as const };
   });
 
 export const createStore = createServerFn({ method: "POST" })

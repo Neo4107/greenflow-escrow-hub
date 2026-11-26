@@ -3,11 +3,46 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+const deliveryAddressSchema = z.object({
+  streetAddress: z.string().trim().min(3).max(200),
+  suburb: z.string().trim().min(2).max(100),
+  city: z.string().trim().min(2).max(100),
+  postalCode: z.string().trim().min(3).max(12),
+  province: z.string().trim().min(2).max(40),
+});
+
+const quoteSchema = z.object({
+  productSlug: z.string().min(1).max(120),
+  quantity: z.number().int().min(1).max(20),
+  deliveryAddress: deliveryAddressSchema,
+});
+
 const checkoutSchema = z.object({
   productSlug: z.string().min(1).max(120),
   quantity: z.number().int().min(1).max(20),
   returnUrl: z.string().url(),
+  deliveryAddress: deliveryAddressSchema,
+  expectedDeliveryCents: z.number().int().positive(),
 });
+
+export const getDeliveryQuote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => quoteSchema.parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env["COURIER_GUY_API_KEY"];
+    const providerId = process.env["COURIER_GUY_PROVIDER_ID"];
+    const { quoteProductDelivery } = await import("./courier-quote.server");
+    const { quote } = await quoteProductDelivery({
+      ...data,
+      apiKey: apiKey ?? "",
+      providerId: providerId ?? "",
+    });
+    return {
+      deliveryCents: quote.deliveryCents,
+      serviceName: quote.serviceName,
+      quoteReference: quote.reference,
+    };
+  });
 
 /**
  * Buyer checkout. Prices are taken from the database (never the client), the
@@ -19,34 +54,31 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => checkoutSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId, claims } = context;
-    const { commissionBreakdown, COMMISSION_RATE, deliveryFee } = await import("./eco");
+    const { commissionBreakdown, COMMISSION_RATE } = await import("./eco");
     const { paystackKey, initializeOrderCharge } = await import("./paystack.server");
-    const { createPublicSupabase } = await import("./public-supabase.server");
+    const apiKey = process.env["COURIER_GUY_API_KEY"];
+    const providerId = process.env["COURIER_GUY_PROVIDER_ID"];
+    const { quoteProductDelivery } = await import("./courier-quote.server");
+    const { product, quote } = await quoteProductDelivery({
+      productSlug: data.productSlug,
+      quantity: data.quantity,
+      deliveryAddress: data.deliveryAddress,
+      apiKey: apiKey ?? "",
+      providerId: providerId ?? "",
+    });
 
-    // Public client: only approved products of subscribed sellers are buyable.
-    const publicDb = createPublicSupabase();
-    const { data: product } = await publicDb
-      .from("products")
-      .select("id, title, price_cents, stock, seller_id, weight_kg, length_cm, width_cm, height_cm")
-      .eq("slug", data.productSlug)
-      .maybeSingle();
-    if (!product) throw new Error("This product is not available for purchase.");
-    if (product.stock < data.quantity) throw new Error("Not enough stock available.");
+    if (quote.deliveryCents !== data.expectedDeliveryCents) {
+      return {
+        quoteChanged: true as const,
+        deliveryCents: quote.deliveryCents,
+        serviceName: quote.serviceName,
+        quoteReference: quote.reference,
+      };
+    }
 
     const subtotal = product.price_cents * data.quantity;
     const { commissionCents, payoutCents } = commissionBreakdown(subtotal);
-    if (!product.weight_kg || !product.length_cm || !product.width_cm || !product.height_cm) {
-      throw new Error("This listing is missing its parcel size, so delivery can't be priced yet.");
-    }
-    const { deliveryCents } = deliveryFee(
-      {
-        weightKg: Number(product.weight_kg),
-        lengthCm: Number(product.length_cm),
-        widthCm: Number(product.width_cm),
-        heightCm: Number(product.height_cm),
-      },
-      data.quantity,
-    );
+    const deliveryCents = quote.deliveryCents;
     const totalCents = subtotal + deliveryCents;
 
     const email = (claims as { email?: string }).email ?? "";
@@ -61,6 +93,12 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         commission_cents: commissionCents,
         payout_cents: payoutCents,
         delivery_cents: deliveryCents,
+        courier_quote_reference: quote.reference,
+        delivery_street_address: data.deliveryAddress.streetAddress,
+        delivery_suburb: data.deliveryAddress.suburb,
+        delivery_city: data.deliveryAddress.city,
+        delivery_postal_code: data.deliveryAddress.postalCode,
+        delivery_province: data.deliveryAddress.province,
         commission_rate: COMMISSION_RATE * 100,
         status: "pending",
         gateway_reference: reference,
@@ -93,6 +131,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         reference,
         subtotalCents: subtotal,
         deliveryCents,
+        serviceName: quote.serviceName,
         totalCents,
         commissionCents,
         payoutCents,
@@ -116,6 +155,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       subtotalCents: subtotal,
       commissionCents,
       payoutCents,
+      deliveryCents,
+      serviceName: quote.serviceName,
+      totalCents,
     };
   });
 

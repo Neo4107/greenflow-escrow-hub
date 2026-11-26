@@ -21,6 +21,7 @@ import {
 import {
   getMyAccount,
   createStore,
+  savePickupAddress,
   saveProduct,
   updateProduct,
   startSubscriptionCheckout,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/seller.functions";
 import { generateProductDescription } from "@/lib/ai-description.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
 import {
   ECO_ATTRIBUTES,
   ECO_LABELS,
@@ -127,6 +129,11 @@ function DashboardPage() {
         showNinetyDayNotice={data.showNinetyDayNotice}
       />
 
+      <PickupAddressForm
+        address={data.pickupAddress}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: ["my-account"] })}
+      />
+
       <ProductsCard
         products={products}
         certificates={certificates}
@@ -166,6 +173,89 @@ function Shell({ children }: { children: React.ReactNode }) {
       <SiteHeader />
       <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-10">{children}</main>
     </div>
+  );
+}
+
+type PickupAddress = NonNullable<Awaited<ReturnType<typeof getMyAccount>>["pickupAddress"]>;
+
+function PickupAddressForm({
+  address,
+  onSaved,
+}: {
+  address: PickupAddress | null;
+  onSaved: () => void;
+}) {
+  const saveAddress = useServerFn(savePickupAddress);
+  const [form, setForm] = useState({
+    streetAddress: address?.street_address ?? "",
+    suburb: address?.suburb ?? "",
+    city: address?.city ?? "",
+    postalCode: address?.postal_code ?? "",
+    province: address?.province ?? "",
+  });
+  const [error, setError] = useState<string | null>(null);
+  const mutation = useMutation({
+    mutationFn: () => saveAddress({ data: form }),
+    onSuccess: () => {
+      setError(null);
+      onSaved();
+    },
+    onError: (cause) =>
+      setError(cause instanceof Error ? cause.message : "Could not save pickup details."),
+  });
+
+  useEffect(() => {
+    if (!address) return;
+    setForm({
+      streetAddress: address.street_address,
+      suburb: address.suburb,
+      city: address.city,
+      postalCode: address.postal_code,
+      province: address.province,
+    });
+  }, [address]);
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="font-serif text-xl font-semibold">Courier pickup address</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        The Courier Guy uses this address to price and collect your parcels. It stays private to your store team.
+      </p>
+      <form
+        className="mt-5 grid gap-4 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError(null);
+          mutation.mutate();
+        }}
+      >
+        <Field label="Street address" required>
+          <input required value={form.streetAddress} onChange={(event) => setForm({ ...form, streetAddress: event.target.value })} className={inputClass} />
+        </Field>
+        <Field label="Suburb" required>
+          <input required value={form.suburb} onChange={(event) => setForm({ ...form, suburb: event.target.value })} className={inputClass} />
+        </Field>
+        <Field label="City" required>
+          <input required value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} className={inputClass} />
+        </Field>
+        <Field label="Province" required>
+          <select required value={form.province} onChange={(event) => setForm({ ...form, province: event.target.value })} className={inputClass}>
+            <option value="">Select province</option>
+            {PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}
+          </select>
+        </Field>
+        <Field label="Postal code" required>
+          <input required value={form.postalCode} onChange={(event) => setForm({ ...form, postalCode: event.target.value })} className={inputClass} />
+        </Field>
+        {error ? <p className="text-sm text-destructive sm:col-span-2">{error}</p> : null}
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {address ? "Save pickup address" : "Add pickup address"}
+          </Button>
+        </div>
+      </form>
+    </section>
   );
 }
 
