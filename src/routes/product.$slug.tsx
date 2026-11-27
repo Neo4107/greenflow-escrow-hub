@@ -15,6 +15,7 @@ import {
   COMMISSION_RATE,
   ECO_LABELS,
   ESCROW_DAYS,
+  PROVINCES,
   commissionBreakdown,
   formatRands,
 } from "@/lib/eco";
