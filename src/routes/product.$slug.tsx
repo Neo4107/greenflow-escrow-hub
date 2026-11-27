@@ -229,7 +229,10 @@ function ProductPage() {
                   min={1}
                   max={Math.max(1, product.stock)}
                   value={quantity}
-                  onChange={(event) => setQuantity(Math.max(1, Number(event.target.value) || 1))}
+                  onChange={(event) => {
+                    setQuantity(Math.max(1, Number(event.target.value) || 1));
+                    setDelivery(null);
+                  }}
                   className="w-20 rounded-md border border-input bg-background px-3 py-2"
                 />
                 <span className="text-sm text-muted-foreground">{product.stock} in stock</span>
@@ -237,35 +240,43 @@ function ProductPage() {
 
               <section className="space-y-3 border-t border-border pt-5">
                 <h2 className="font-medium">Delivery address</h2>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block text-sm sm:col-span-2">
-                    <span className="font-medium">Street address</span>
-                    <input required autoComplete="street-address" value={deliveryAddress.streetAddress} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, streetAddress: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
-                  </label>
-                  <label className="block text-sm">
-                    <span className="font-medium">Suburb</span>
-                    <input required autoComplete="address-level3" value={deliveryAddress.suburb} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, suburb: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
-                  </label>
-                  <label className="block text-sm">
-                    <span className="font-medium">City</span>
-                    <input required autoComplete="address-level2" value={deliveryAddress.city} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, city: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
-                  </label>
-                  <label className="block text-sm">
-                    <span className="font-medium">Province</span>
-                    <select required autoComplete="address-level1" value={deliveryAddress.province} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, province: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2">
-                      <option value="">Select province</option>
-                      {PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}
-                    </select>
-                  </label>
-                  <label className="block text-sm">
-                    <span className="font-medium">Postal code</span>
-                    <input required autoComplete="postal-code" value={deliveryAddress.postalCode} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, postalCode: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
-                  </label>
-                </div>
-                <Button onClick={getQuote} disabled={quoteBusy || !hasSize} variant="outline">
-                  {quoteBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {quoteBusy ? "Getting price…" : delivery ? "Refresh courier price" : "Get courier price"}
-                </Button>
+                <form
+                  className="space-y-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void getQuote();
+                  }}
+                >
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-sm sm:col-span-2">
+                      <span className="font-medium">Street address</span>
+                      <input required autoComplete="street-address" value={deliveryAddress.streetAddress} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, streetAddress: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="font-medium">Suburb</span>
+                      <input required autoComplete="address-level3" value={deliveryAddress.suburb} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, suburb: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="font-medium">City</span>
+                      <input required autoComplete="address-level2" value={deliveryAddress.city} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, city: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="font-medium">Province</span>
+                      <select required autoComplete="address-level1" value={deliveryAddress.province} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, province: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2">
+                        <option value="">Select province</option>
+                        {PROVINCES.map((province) => <option key={province} value={province}>{province}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-sm">
+                      <span className="font-medium">Postal code</span>
+                      <input required autoComplete="postal-code" value={deliveryAddress.postalCode} onChange={(event) => { setDeliveryAddress({ ...deliveryAddress, postalCode: event.target.value }); setDelivery(null); }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                    </label>
+                  </div>
+                  <Button type="submit" disabled={quoteBusy || !hasSize} variant="outline">
+                    {quoteBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {quoteBusy ? "Getting price…" : delivery ? "Refresh courier price" : "Get courier price"}
+                  </Button>
+                </form>
               </section>
 
               <div className="rounded-2xl border border-border bg-card p-4 text-sm">
@@ -281,11 +292,11 @@ function ProductPage() {
                 {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 {product.stock < 1
                   ? "Sold out"
-                  : !delivery
+                  : !hasSize
                     ? "Delivery size missing"
-                    : delivery
-                      ? `Pay ${formatRands(product.price_cents * quantity + delivery.deliveryCents)}`
-                      : "Get delivery price first"}
+                    : !delivery
+                      ? "Get delivery price first"
+                      : `Pay ${formatRands(product.price_cents * quantity + delivery.deliveryCents)}`}
               </Button>
 
               {split ? (
