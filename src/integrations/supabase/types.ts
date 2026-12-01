@@ -30,6 +30,7 @@ export type Database = {
           status: Database["public"]["Enums"]["certificate_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brand_name: string
           certification_expiry_date?: string | null
@@ -88,6 +89,7 @@ export type Database = {
           uploaded_by: string
           uploader_role: Database["public"]["Enums"]["app_role"]
         }
+        ComputedFields: never
         Insert: {
           caption?: string | null
           created_at?: string
@@ -138,6 +140,7 @@ export type Database = {
           title: string
           unit_price_cents: number
         }
+        ComputedFields: never
         Insert: {
           commission_cents: number
           courier_name?: string
@@ -224,6 +227,7 @@ export type Database = {
           subtotal_cents: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           buyer_email: string
           buyer_user_id?: string | null
@@ -287,6 +291,7 @@ export type Database = {
           subscription_payment_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           balance_after_cents?: number
@@ -356,6 +361,7 @@ export type Database = {
           rating: number
           reviewer_name: string
         }
+        ComputedFields: never
         Insert: {
           buyer_user_id: string
           comment?: string | null
@@ -407,6 +413,7 @@ export type Database = {
           weight_kg: number | null
           width_cm: number | null
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           brand_name?: string | null
@@ -469,6 +476,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -511,6 +519,7 @@ export type Database = {
           status: Database["public"]["Enums"]["rma_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           buyer_user_id: string
@@ -602,6 +611,7 @@ export type Database = {
           status: Database["public"]["Enums"]["payout_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           commission_cents: number
@@ -662,6 +672,7 @@ export type Database = {
           suburb: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           city: string
           created_at?: string
@@ -724,6 +735,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           approval_notes?: string | null
           approval_status?: Database["public"]["Enums"]["seller_approval_status"]
@@ -803,6 +815,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents?: number
           created_at?: string
@@ -848,6 +861,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string

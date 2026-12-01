@@ -14,4 +14,5 @@
 - Delivery fee from parcel weight/L×W×H÷5000, sellers enter parcel size per listing.
 - Reviews on product pages (verified buyers only, one per item, editable).
 - Refund webhook + dispute refund tracking; Fynbos & Clay test data deleted.
+- Selected security fixes: seller-controlled product approval blocked; reviews limited to approved listings; product photos owner-scoped with short-lived server-signed links.
 - Security findings lov_finding_c32d4554c1571eda, lov_finding_e0baaff47f63086e, lov_finding_e6ae16d118180b1e fixed; js-yaml bumped.

@@ -12,3 +12,5 @@
 <!-- LOVABLE:END -->
 
 Courier quote requests and private seller pickup addresses stay in server-only modules, because delivery credentials and pickup details must never reach shoppers' browsers.
+
+Enforce product approval and public review visibility in database policies; keep photo objects owner-scoped and sign customer-visible photos server-side so public browsing does not require public storage access.
